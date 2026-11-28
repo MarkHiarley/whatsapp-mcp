@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { MessagesSquare, Search, Users } from "lucide-react";
 
+import { ChatsAutoRefresh } from "@/components/chats/chats-auto-refresh";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
@@ -27,6 +28,7 @@ export default async function ChatsPage({
 
   return (
     <>
+      <ChatsAutoRefresh />
       <PageHeader
         title="Conversas"
         description="Conversas ordenadas pela última atividade. Busque por nome ou JID."

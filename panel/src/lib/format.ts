@@ -9,6 +9,7 @@ const timeFormatter = new Intl.DateTimeFormat("pt-BR", {
 });
 
 const numberFormatter = new Intl.NumberFormat("pt-BR");
+const dayFormatter = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
 
 function toDate(value?: string | null): Date | null {
   if (!value) {
@@ -93,4 +94,21 @@ export function mediaLabel(mediaType?: string | null, filename?: string | null):
     sticker: "figurinha",
   };
   return labels[mediaType] ?? mediaType;
+}
+
+export function formatDay(value?: string | null): string {
+  const date = toDate(value);
+  if (!date) {
+    return "—";
+  }
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) {
+    return "Hoje";
+  }
+  if (date.toDateString() === yesterday.toDateString()) {
+    return "Ontem";
+  }
+  return dayFormatter.format(date);
 }
