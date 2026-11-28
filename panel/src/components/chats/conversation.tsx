@@ -30,7 +30,6 @@ import { cn } from "@/lib/utils";
 type ChatMessage = Schema["MessageListItem"];
 type MessagePage = { messages: ChatMessage[]; has_more: boolean };
 
-const POLL_INTERVAL_MS = 4_000;
 const PAGE_SIZE = 50;
 
 function timestampValue(message: ChatMessage): number {
@@ -155,24 +154,24 @@ export function Conversation({
   }, []);
 
   useEffect(() => {
-    const tick = () => {
-      if (document.visibilityState === "visible") {
-        void refresh();
-      }
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        tick();
-      }
-    };
+    const source = new EventSource(
+      `/api/bridge/tenants/${encodeURIComponent(tenantId)}/chats/${encodeURIComponent(jid)}/stream`,
+    );
 
-    const timer = setInterval(tick, POLL_INTERVAL_MS);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [refresh]);
+    source.addEventListener("message", (event) => {
+      try {
+        const message = JSON.parse(event.data) as ChatMessage;
+        setMessages((current) => mergeMessages(current, [message]));
+        setSyncError(null);
+      } catch {
+        setSyncError("Resposta inválida do stream.");
+      }
+    });
+    source.onopen = () => setSyncError(null);
+    source.onerror = () => setSyncError("Reconectando ao tempo real…");
+
+    return () => source.close();
+  }, [jid, tenantId]);
 
   const oldest = messages[0];
 
@@ -335,7 +334,7 @@ export function Conversation({
             </span>
           ) : (
             <span className="text-xs font-normal text-muted-foreground">
-              atualiza a cada 4s
+              tempo real
             </span>
           )}
         </CardTitle>

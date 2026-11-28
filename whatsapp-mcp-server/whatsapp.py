@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any, Optional, List, Tuple
 from urllib.parse import quote
 import os.path
+import mimetypes
 import re
 import requests
 import json
@@ -28,6 +29,7 @@ DEFAULT_STORE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..
 TENANT_ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{1,31}")
 CONSUMER_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 REQUEST_TIMEOUT = 10  # segundos, em toda chamada HTTP ao bridge
+UPLOAD_TIMEOUT = 120  # uploads de mídia podem ser maiores que chamadas JSON
 EVENTS_MAX_LIMIT = 500
 
 
@@ -700,6 +702,40 @@ def send_message(recipient: str, message: str) -> Tuple[bool, str]:
     except Exception as e:
         return False, f"Unexpected error: {str(e)}"
 
+def send_uploaded_media(recipient: str, media_path: str) -> Tuple[bool, str]:
+    """Envia o arquivo local como multipart para o bridge.
+
+    O bridge não consegue ler o filesystem do MCP (principalmente em HTTP
+    remoto), então o conteúdo é enviado no corpo da requisição.
+    """
+    try:
+        if not recipient:
+            return False, "Recipient must be provided"
+        if not media_path:
+            return False, "Media path must be provided"
+        if not os.path.isfile(media_path):
+            return False, f"Media file not found: {media_path}"
+
+        mime_type = mimetypes.guess_type(media_path)[0] or "application/octet-stream"
+        with open(media_path, "rb") as handle:
+            response = requests.post(
+                _tenant_api("send-media"),
+                data={"recipient": recipient},
+                files={"file": (os.path.basename(media_path), handle, mime_type)},
+                headers=_api_headers(),
+                timeout=UPLOAD_TIMEOUT,
+            )
+
+        success, data = _bridge_response(response)
+        return success, data.get("message", "Unknown response")
+    except requests.RequestException as e:
+        return False, f"Request error: {str(e)}"
+    except json.JSONDecodeError:
+        return False, f"Error parsing response: {response.text}"
+    except Exception as e:
+        return False, f"Unexpected error: {str(e)}"
+
+
 def send_file(recipient: str, media_path: str) -> Tuple[bool, str]:
     try:
         # Validate input
@@ -712,16 +748,7 @@ def send_file(recipient: str, media_path: str) -> Tuple[bool, str]:
         if not os.path.isfile(media_path):
             return False, f"Media file not found: {media_path}"
         
-        url = _tenant_api("send")
-        payload = {
-            "recipient": recipient,
-            "media_path": media_path
-        }
-
-        response = requests.post(url, json=payload, headers=_api_headers(), timeout=REQUEST_TIMEOUT)
-
-        success, data = _bridge_response(response)
-        return success, data.get("message", "Unknown response")
+        return send_uploaded_media(recipient, media_path)
             
     except requests.RequestException as e:
         return False, f"Request error: {str(e)}"
@@ -748,16 +775,7 @@ def send_audio_message(recipient: str, media_path: str) -> Tuple[bool, str]:
             except Exception as e:
                 return False, f"Error converting file to opus ogg. You likely need to install ffmpeg: {str(e)}"
 
-        url = _tenant_api("send")
-        payload = {
-            "recipient": recipient,
-            "media_path": media_path
-        }
-
-        response = requests.post(url, json=payload, headers=_api_headers(), timeout=REQUEST_TIMEOUT)
-
-        success, data = _bridge_response(response)
-        return success, data.get("message", "Unknown response")
+        return send_uploaded_media(recipient, media_path)
             
     except requests.RequestException as e:
         return False, f"Request error: {str(e)}"

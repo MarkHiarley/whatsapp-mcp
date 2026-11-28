@@ -64,6 +64,10 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   if (accept) {
     headers.set("Accept", accept);
   }
+  const lastEventId = request.headers.get("last-event-id");
+  if (lastEventId) {
+    headers.set("Last-Event-ID", lastEventId);
+  }
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const upstream = await fetch(target, {
@@ -84,6 +88,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   if (responseHeaders.get("content-type")?.includes("text/event-stream")) {
     responseHeaders.set("Cache-Control", "no-cache, no-transform");
     responseHeaders.set("Connection", "keep-alive");
+    responseHeaders.set("X-Accel-Buffering", "no");
   }
 
   return new Response(upstream.body, {

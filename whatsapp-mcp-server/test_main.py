@@ -147,6 +147,45 @@ def test_chat_contract_accepts_null_last_media_type():
     print("  ✅ chat sem mídia valida com last_media_type nulo")
 
 
+def test_send_file_uploads_multipart():
+    """send_file must upload the file body, not send a server-side path."""
+    with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as handle:
+        handle.write(b"conteudo")
+        path = handle.name
+    captured = {}
+
+    class Response:
+        status_code = 200
+        text = '{"success":true,"data":{"message":"ok"}}'
+
+        @staticmethod
+        def json():
+            return {"success": True, "data": {"message": "ok"}}
+
+    def fake_post(url, data=None, files=None, headers=None, timeout=None):
+        captured.update(url=url, data=data, files=files, headers=headers, timeout=timeout)
+        return Response()
+
+    old_post = whatsapp.requests.post
+    old_token = whatsapp.WHATSAPP_API_TOKEN
+    whatsapp.requests.post = fake_post
+    whatsapp.WHATSAPP_API_TOKEN = "secret"
+    try:
+        success, message = whatsapp.send_file("5511999999999", path)
+    finally:
+        whatsapp.requests.post = old_post
+        whatsapp.WHATSAPP_API_TOKEN = old_token
+        os.unlink(path)
+
+    assert success and message == "ok"
+    assert captured["url"].endswith("/tenants/default/send-media")
+    assert captured["data"] == {"recipient": "5511999999999"}
+    assert captured["files"]["file"][0].endswith(".txt")
+    assert captured["headers"] == {"Authorization": "Bearer secret"}
+    assert captured["timeout"] == whatsapp.UPLOAD_TIMEOUT
+    print("  ✅ send_file envia multipart para o bridge")
+
+
 def test_bridge_response_contract():
     """Cliente Python deve consumir o envelope da API v1."""
     class Response:
@@ -571,6 +610,7 @@ if __name__ == "__main__":
         test_mcp_message_contract,
         test_chat_contract_accepts_null_last_media_type,
         test_bridge_response_contract,
+        test_send_file_uploads_multipart,
         test_api_token_header,
         test_lid_identity_aliases,
         test_tenant_db_path_por_tenant,
